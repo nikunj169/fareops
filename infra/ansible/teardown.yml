@@ -2,6 +2,10 @@
   hosts: local
   gather_facts: false
   tasks:
+      - name: Stop the ELK stack if it is running
+        ansible.builtin.command: docker compose -f {{ repo_dir }}/infra/elk/docker-compose.yml down
+        failed_when: false
+        changed_when: true
       - name: Delete the k3d cluster
         ansible.builtin.command: k3d cluster delete {{ cluster_name }}
         changed_when: true

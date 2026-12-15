@@ -1,0 +1,24 @@
+cluster_name: fareops
+colima_cpu: 4
+colima_memory_gb: 5
+colima_disk_gb: 40
+home_dir: "{{ lookup('env', 'HOME') }}"
+data_dir: "{{ home_dir }}/fareops-data"
+gitops_dir: "{{ home_dir }}/fareops-gitops"
+repo_dir: "{{ playbook_dir }}/../.."
+gh_user: "{{ lookup('env', 'GH_USER') }}"
+# Secrets come from the Ansible Vault file group_vars/all/vault.yml (created by `make vault`,
+# never committed). The environment variables are a fallback for machines without a vault.
+gitops_token: "{{ vault_gitops_token | default(lookup('env', 'GITOPS_TOKEN'), true) }}"
+grafana_admin_password: "{{ vault_grafana_admin_password | default(lookup('env', 'GRAFANA_ADMIN_PASSWORD'), true) }}"
+elastic_password: "{{ vault_elastic_password | default(lookup('env', 'ELASTIC_PASSWORD'), true) }}"
+brew_taps: [fluxcd/tap, argoproj/tap]
+brew_packages:
+    - colima
+    - docker
+    - docker-buildx
+    - docker-compose
+    - kubernetes-cli
+    - k3d
+    - fluxcd/tap/flux
+    - argoproj/tap/kubectl-argo-rollouts

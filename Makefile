@@ -1,11 +1,29 @@
 SHELL := /bin/bash
-.PHONY: up down venv data test replay-normal replay-airport ui-grafana ui-mlflow ui-prometheus
+.PHONY: up down venv data test vault elk-up elk-down compose-up compose-down replay-normal replay-airport ui-grafana ui-mlflow ui-prometheus
+
+VAULT_PASS ?= $(HOME)/.fareops-vault-pass
+VAULT_ARGS := $(if $(wildcard $(VAULT_PASS)),--vault-password-file $(VAULT_PASS),)
 
 up:
-	cd infra/ansible && ansible-playbook site.yml
+	cd infra/ansible && ansible-playbook $(VAULT_ARGS) site.yml
 
 down:
-	cd infra/ansible && ansible-playbook teardown.yml
+	cd infra/ansible && ansible-playbook $(VAULT_ARGS) teardown.yml
+
+vault:
+	VAULT_PASS=$(VAULT_PASS) scripts/vault_init.sh
+
+elk-up:
+	cd infra/ansible && ansible-playbook $(VAULT_ARGS) site.yml --tags elk
+
+elk-down:
+	docker compose -f infra/elk/docker-compose.yml down
+
+compose-up:
+	docker compose up -d --build
+
+compose-down:
+	docker compose down
 
 venv:
 	python3.11 -m venv .venv && .venv/bin/pip install -r scripts/requirements-host.txt

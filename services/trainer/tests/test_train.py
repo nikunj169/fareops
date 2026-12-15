@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -74,6 +75,7 @@ def test_initial_then_retrain_end_to_end(tmp_path, monkeypatch):
 
     monkeypatch.setattr(S, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(S, "MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path}/mlflow.db")
+    monkeypatch.setattr(S, "GITOPS_REPO", "owner/fareops-gitops")
     monkeypatch.setattr(T, "GitOpsClient", FakeGitOps)
     monkeypatch.setattr(T, "ROUNDS", 30)
     monkeypatch.setenv("MLFLOW_ARTIFACT_ROOT", str(tmp_path / "artifacts"))
@@ -91,3 +93,31 @@ def test_initial_then_retrain_end_to_end(tmp_path, monkeypatch):
     files = {f.path for f in client.list_artifacts(v2.tags["run_id"], "serving")}
     assert files == {"serving/model.txt", "serving/reference_profile.json"}
     assert [(k, v) for k, v, _ in commits] == [("model-version", "1"), ("model-version", "2")]
+
+
+def test_initial_without_gitops_repo_registers_and_skips_commit(tmp_path, monkeypatch, capsys):
+    """Docker Compose stack: no GITOPS_REPO, so the trainer registers the model and stops there."""
+    import trainer.train as T
+    from fareops_common import settings as S
+
+    (tmp_path / "datasets").mkdir()
+    _synthetic(1500).to_parquet(tmp_path / "datasets" / "baseline.parquet")
+
+    class NoGitOps:
+        def __init__(self, *a, **k):
+            raise AssertionError("GitOpsClient must not be created without GITOPS_REPO")
+
+    monkeypatch.setattr(S, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(S, "MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path}/mlflow.db")
+    monkeypatch.setattr(S, "GITOPS_REPO", "")
+    monkeypatch.setattr(T, "GitOpsClient", NoGitOps)
+    monkeypatch.setattr(T, "ROUNDS", 20)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["train", "--mode", "initial"])
+
+    assert T.main() == 0
+    events = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    assert events[-1]["event"] == "gitops"
+    assert events[-1]["committed"] is False
+    assert events[-1]["reason"] == "GITOPS_REPO not set"
+    assert str(events[-1]["version"]) == "1"

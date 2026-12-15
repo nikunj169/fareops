@@ -1,0 +1,20 @@
+- name: List k3d clusters
+  ansible.builtin.command: k3d cluster list -o json
+  register: k3d_list
+  changed_when: false
+
+- name: Create k3d cluster
+  ansible.builtin.command: >-
+      k3d cluster create {{ cluster_name }} --servers 1 --agents 0
+      --port 8080:80@loadbalancer
+      --volume {{ data_dir }}:/mnt/fareops-data@server:0
+      --wait --timeout 180s
+  when: cluster_name not in (k3d_list.stdout | from_json | map(attribute='name') | list)
+
+- name: Use the k3d context
+  ansible.builtin.command: kubectl config use-context k3d-{{ cluster_name }}
+  changed_when: false
+
+- name: Wait for the node to be Ready
+  ansible.builtin.command: kubectl wait --for=condition=Ready nodes --all --timeout=180s
+  changed_when: false

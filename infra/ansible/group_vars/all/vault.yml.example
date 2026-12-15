@@ -1,0 +1,5 @@
+# Template for group_vars/all/vault.yml. Do not fill this file in: run `make vault`, which
+# writes vault.yml from your exported variables and encrypts it with ansible-vault.
+vault_gitops_token: "<fine-grained PAT, fareops-gitops Contents: read and write>"
+vault_grafana_admin_password: "<grafana admin password>"
+vault_elastic_password: "<password for the elastic superuser>"

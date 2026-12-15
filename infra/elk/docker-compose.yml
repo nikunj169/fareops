@@ -1,0 +1,88 @@
+# FareOps log pipeline: Filebeat (DaemonSet in the cluster, see fareops-gitops
+# infrastructure/logging) -> Logstash :5044 -> Elasticsearch -> Kibana dashboard.
+# Start with `make elk-up` (Ansible role `elk`, secret from the vault) or
+# `ELASTIC_PASSWORD=... docker compose -f infra/elk/docker-compose.yml up -d`.
+name: fareops-elk
+
+x-elastic-password: &elastic-password ${ELASTIC_PASSWORD:?set ELASTIC_PASSWORD (make vault / make elk-up)}
+
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+    environment:
+      discovery.type: single-node
+      ELASTIC_PASSWORD: *elastic-password
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      xpack.ml.enabled: "false"
+      ES_JAVA_OPTS: -Xms384m -Xmx384m
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+    ports:
+      - 127.0.0.1:9200:9200
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs -u elastic:$$ELASTIC_PASSWORD http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  es-setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+    environment:
+      ELASTIC_PASSWORD: *elastic-password
+    volumes:
+      - ./setup:/setup:ro
+    command: ["bash", "/setup/es-setup.sh"]
+    depends_on:
+      elasticsearch: {condition: service_healthy}
+    restart: "no"
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.19.26
+    environment:
+      ELASTIC_PASSWORD: *elastic-password
+      LS_JAVA_OPTS: -Xms192m -Xmx192m
+    volumes:
+      - ./logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
+    ports:
+      - 5044:5044
+    mem_limit: 640m
+    depends_on:
+      es-setup: {condition: service_completed_successfully}
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.19.26
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: kibana_system
+      ELASTICSEARCH_PASSWORD: *elastic-password
+      NODE_OPTIONS: --max-old-space-size=512
+      TELEMETRY_OPTIN: "false"
+    ports:
+      - 127.0.0.1:5601:5601
+    mem_limit: 1g
+    depends_on:
+      es-setup: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:5601/api/status | grep -q '\"level\":\"available\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+
+  kibana-setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+    environment:
+      ELASTIC_PASSWORD: *elastic-password
+    volumes:
+      - ./setup:/setup:ro
+      - ./kibana:/kibana:ro
+    command: ["bash", "/setup/kibana-setup.sh"]
+    depends_on:
+      kibana: {condition: service_healthy}
+    restart: "no"
+
+volumes:
+  esdata:

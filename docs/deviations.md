@@ -193,3 +193,36 @@ Format: date · phase · what changed · why · evidence (command output or erro
   probe of `info/refs?service=git-receive-pack` with the old token → 403; with the new
   token → 200. After the fix the trainer and loop-controller pushed `model:` and
   `revert:` commits in every Phase 10 run.
+
+## 2026-12-16 · Course alignment · Jenkins, Docker Hub, Compose, Ansible roles + Vault, HPA, ELK
+
+- **What**: Additions made to meet the CSE 816 final-project guidelines
+  (`FinalProjectGuidelinesAndEvaluationCriteria.pdf`), which name tools the
+  implementation guide did not use:
+  1. `Jenkinsfile` with a GitHub push trigger. It lints, tests, builds, runs a Trivy
+     gate, pushes to **Docker Hub** and commits the deploy to `fareops-gitops`
+     (`docs/jenkins.md`).
+  2. `docker-compose.yml` for a local, cluster-free stack (mlflow → trainer → fare-api),
+     and `infra/elk/docker-compose.yml` for the ELK stack.
+  3. The Ansible playbook split into roles (`host_tools`, `colima`, `k3d_cluster`,
+     `flux`, `cluster_secrets`, `gitops_sync`, `elk`). Secrets now come from an
+     **Ansible Vault** file (`make vault`), with the environment variables kept as a
+     fallback.
+  4. `HorizontalPodAutoscaler` on the `fare-api` Rollout (fareops-gitops). The Rollout
+     no longer sets `spec.replicas`.
+  5. ELK: a Filebeat DaemonSet (fareops-gitops `infrastructure/logging`) feeds
+     Logstash → Elasticsearch → the Kibana dashboard "FareOps - application logs".
+  6. Trainer: with `GITOPS_REPO` unset (Compose stack only), it registers the model and
+     skips the GitOps commit instead of raising.
+- **Why**: The course rubric makes Jenkins, Docker Hub, Compose, Ansible, Kubernetes and
+  ELK (with a Kibana dashboard) part of the expected workflow, and awards marks for
+  Vault, Ansible roles and HPA. Prometheus/Grafana stay for metrics and alerting,
+  because the self-healing loop depends on them. ELK covers logs.
+- **Evidence / limits**: `pytest -q` → 24 passed, `ruff` clean,
+  `ansible-playbook --syntax-check` clean, both compose files pass `docker compose
+  config`, and `kubectl kustomize` builds `apps` and `infrastructure`. **Not yet
+  verified live**: on 2026-12-16 the Colima VM and k3d cluster no longer existed
+  (`colima list` → no instance) and the disk had 10 GiB free (the guide needs 25 GB).
+  The Jenkins job, Docker Hub push, HPA scaling and Kibana import therefore still need
+  one run on a rebuilt cluster. ELK adds about 1.5–2 GiB of memory, so raise
+  `colima_memory_gb` or stop replay/Grafana while ELK runs on an 8 GB Mac.

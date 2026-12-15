@@ -20,6 +20,9 @@ Resolved on: 2026-10-10.
 | kubernetes (python) / requests / httpx | 37.0.1 / 2.34.2 / 0.28.1 |
 | pytest / ruff | 9.1.1 / 0.17.0 |
 | GitHub Actions (tag + SHA each) | see table below |
+| Elasticsearch / Logstash / Kibana / Filebeat (`docker.elastic.co`) | 8.19.26 (resolved 2026-12-16, newest 8.x; manifests checked on the registry) |
+| Trivy CLI image (Jenkins) | aquasec/trivy:0.76.2 |
+| ansible-core (CI syntax check, Python 3.12) | 2.21.5 |
 
 ## GitHub Actions (pinned to full commit SHA)
 
