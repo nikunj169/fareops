@@ -1,0 +1,19 @@
+- name: Create namespaces and Secrets (never stored in Git)
+  ansible.builtin.shell: |
+      set -euo pipefail
+      for ns in fareops monitoring; do
+          kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f -
+      done
+      kubectl -n fareops create secret generic gitops-token \
+          --from-literal=token="$GITOPS_TOKEN" --dry-run=client -o yaml | kubectl apply -f -
+      kubectl -n monitoring create secret generic grafana-admin \
+          --from-literal=admin-user=admin \
+          --from-literal=admin-password="$GRAFANA_ADMIN_PASSWORD" \
+          --dry-run=client -o yaml | kubectl apply -f -
+  args:
+      executable: /bin/bash
+  environment:
+      GITOPS_TOKEN: "{{ gitops_token }}"
+      GRAFANA_ADMIN_PASSWORD: "{{ grafana_admin_password }}"
+  no_log: true
+  changed_when: false

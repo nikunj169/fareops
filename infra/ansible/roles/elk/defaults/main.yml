@@ -1,0 +1,2 @@
+elk_dir: "{{ repo_dir }}/infra/elk"
+elk_kibana_url: http://localhost:5601

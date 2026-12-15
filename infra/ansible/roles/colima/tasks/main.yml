@@ -1,0 +1,12 @@
+- name: Check whether Colima is running
+  ansible.builtin.command: colima status
+  register: colima_status
+  failed_when: false
+  changed_when: false
+
+- name: Start Colima (vz + virtiofs, data dir mounted writable)
+  ansible.builtin.command: >-
+      colima start --cpu {{ colima_cpu }} --memory {{ colima_memory_gb }}
+      --disk {{ colima_disk_gb }} --vm-type vz --mount-type virtiofs
+      --mount {{ data_dir }}:w
+  when: colima_status.rc != 0

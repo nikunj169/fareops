@@ -118,6 +118,9 @@ def main() -> int:
         client.set_registered_model_alias(S.MODEL_NAME, S.CHAMPION_ALIAS, version)
     log(event="registered", version=version)
 
+    if not S.GITOPS_REPO:  # local Docker Compose stack: no cluster to deploy to
+        log(event="gitops", committed=False, version=version, reason="GITOPS_REPO not set")
+        return 0
     msg = f"model: deploy {S.MODEL_NAME} v{version} ({mode}, mae={candidate_mae:.3f})"
     committed = GitOpsClient(S.GITOPS_REPO, S.GITHUB_TOKEN, S.GITOPS_BRANCH).set(
         S.GITOPS_ROLLOUT_PATH, "model-version", str(version), msg, quote=True)

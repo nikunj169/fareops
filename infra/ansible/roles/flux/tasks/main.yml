@@ -1,0 +1,8 @@
+- name: Flux pre-flight check
+  ansible.builtin.command: flux check --pre
+  changed_when: false
+
+- name: Install Flux (source + kustomize controllers only)
+  ansible.builtin.command: flux install --components=source-controller,kustomize-controller
+  register: flux_install
+  changed_when: "'installed' in flux_install.stdout or 'created' in flux_install.stdout"

@@ -27,8 +27,31 @@ jobs:
       - run: ruff check services scripts
       - run: pytest -q
 
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Ansible syntax (roles + vault-aware vars)
+        working-directory: infra/ansible
+        run: |
+          pip install ansible-core==2.21.5
+          ansible-galaxy collection install community.general community.docker
+          ansible-playbook --syntax-check site.yml
+          ansible-playbook --syntax-check teardown.yml
+      - name: Docker Compose files
+        run: |
+          docker compose -f docker-compose.yml config -q
+          ELASTIC_PASSWORD=ci docker compose -f infra/elk/docker-compose.yml config -q
+      - name: Kibana saved objects are generated from source
+        run: |
+          python3 scripts/build_kibana_dashboard.py /tmp/dashboard.ndjson
+          diff /tmp/dashboard.ndjson infra/elk/kibana/fareops-dashboard.ndjson
+
   build:
-    needs: test
+    needs: [test, validate]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     strategy:

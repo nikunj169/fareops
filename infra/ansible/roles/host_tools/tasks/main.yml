@@ -1,0 +1,23 @@
+- name: Tap Homebrew repositories
+  community.general.homebrew_tap:
+      name: "{{ brew_taps }}"
+      state: present
+
+- name: Install host tools
+  community.general.homebrew:
+      name: "{{ brew_packages }}"
+      state: present
+
+- name: Register docker CLI plugins (buildx, compose)
+  ansible.builtin.shell: |
+      mkdir -p "$HOME/.docker/cli-plugins"
+      ln -sfn "$(brew --prefix)/opt/docker-buildx/bin/docker-buildx" "$HOME/.docker/cli-plugins/docker-buildx"
+      ln -sfn "$(brew --prefix)/opt/docker-compose/bin/docker-compose" "$HOME/.docker/cli-plugins/docker-compose"
+  changed_when: false
+
+- name: Create host data directories
+  ansible.builtin.file:
+      path: "{{ data_dir }}/{{ item }}"
+      state: directory
+      mode: "0777"
+  loop: [datasets, inference-logs]

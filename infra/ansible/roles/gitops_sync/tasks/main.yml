@@ -1,0 +1,8 @@
+- name: Check for the Flux sync manifest in the GitOps repo
+  ansible.builtin.stat:
+      path: "{{ gitops_dir }}/clusters/local/flux-sync.yaml"
+  register: flux_sync
+
+- name: Point Flux at the GitOps repo (from Phase 7 onwards)
+  ansible.builtin.command: kubectl apply -f {{ gitops_dir }}/clusters/local/flux-sync.yaml
+  when: flux_sync.stat.exists

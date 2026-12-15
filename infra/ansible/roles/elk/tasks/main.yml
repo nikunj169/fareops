@@ -1,0 +1,25 @@
+- name: Require the Elasticsearch password
+  ansible.builtin.assert:
+      that: [elastic_password | length > 0]
+      fail_msg: "Add vault_elastic_password with `make vault` (or export ELASTIC_PASSWORD)."
+  no_log: true
+
+- name: Start the ELK stack (Docker Compose)
+  community.docker.docker_compose_v2:
+      project_src: "{{ elk_dir }}"
+      state: present
+  environment:
+      ELASTIC_PASSWORD: "{{ elastic_password }}"
+  no_log: true
+
+- name: Wait for Kibana (the compose kibana-setup job imports the dashboard)
+  ansible.builtin.uri:
+      url: "{{ elk_kibana_url }}/api/status"
+      user: elastic
+      password: "{{ elastic_password }}"
+      force_basic_auth: true
+  register: kibana_status
+  until: kibana_status.status == 200 and kibana_status.json.status.overall.level == 'available'
+  retries: 40
+  delay: 10
+  no_log: true
