@@ -4,6 +4,11 @@ set -euo pipefail
 ES=http://elasticsearch:9200
 AUTH=(-u "elastic:${ELASTIC_PASSWORD}")
 
+for _ in $(seq 60); do  # the health check can pass just before a recreated node accepts connections
+    curl -fs -o /dev/null "${AUTH[@]}" "$ES" && break
+    sleep 3
+done
+
 curl -fsS "${AUTH[@]}" -X POST "$ES/_security/user/kibana_system/_password" \
   -H 'Content-Type: application/json' -d "{\"password\":\"${ELASTIC_PASSWORD}\"}"
 echo " kibana_system password set"

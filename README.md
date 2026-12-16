@@ -19,6 +19,9 @@ canary-releases it, and rolls back automatically if the new model performs worse
 
 ## Quick start
 
+One command: `make demo` (see [DEMO.md](DEMO.md) for URLs, credentials and a walkthrough script).
+The individual steps:
+
 ```bash
 make vault            # once: encrypt GITOPS_TOKEN, GRAFANA_ADMIN_PASSWORD, ELASTIC_PASSWORD
 make up               # Ansible: Colima, k3d, Flux, Secrets, GitOps sync

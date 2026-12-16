@@ -16,12 +16,13 @@ services:
       xpack.security.http.ssl.enabled: "false"
       xpack.security.transport.ssl.enabled: "false"
       xpack.ml.enabled: "false"
-      ES_JAVA_OPTS: -Xms384m -Xmx384m
+      ES_JAVA_OPTS: -Xms256m -Xmx256m
     volumes:
       - esdata:/usr/share/elasticsearch/data
     ports:
       - 127.0.0.1:9200:9200
-    mem_limit: 1g
+    mem_limit: 768m
+    cpus: 1.0  # caps keep ELK from starving the k3s control plane in the shared VM
     healthcheck:
       test: ["CMD-SHELL", "curl -fs -u elastic:$$ELASTIC_PASSWORD http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s"]
       interval: 10s
@@ -29,27 +30,25 @@ services:
       retries: 30
 
   es-setup:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+    build: {context: ., dockerfile: setup/Dockerfile}
+    image: fareops-elk-setup:local
     environment:
       ELASTIC_PASSWORD: *elastic-password
-    volumes:
-      - ./setup:/setup:ro
     command: ["bash", "/setup/es-setup.sh"]
     depends_on:
       elasticsearch: {condition: service_healthy}
     restart: "no"
 
   logstash:
-    image: docker.elastic.co/logstash/logstash:8.19.26
+    build: {context: logstash}
+    image: fareops-elk-logstash:local
     environment:
       ELASTIC_PASSWORD: *elastic-password
-      LS_JAVA_OPTS: -Xms192m -Xmx192m
-    volumes:
-      - ./logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
-      - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
+      LS_JAVA_OPTS: -Xms256m -Xmx256m
     ports:
       - 5044:5044
-    mem_limit: 640m
+    mem_limit: 768m
+    cpus: 1.0
     depends_on:
       es-setup: {condition: service_completed_successfully}
 
@@ -64,6 +63,7 @@ services:
     ports:
       - 127.0.0.1:5601:5601
     mem_limit: 1g
+    cpus: 1.0
     depends_on:
       es-setup: {condition: service_completed_successfully}
     healthcheck:
@@ -73,12 +73,10 @@ services:
       retries: 40
 
   kibana-setup:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+    image: fareops-elk-setup:local  # built by es-setup
+    pull_policy: never
     environment:
       ELASTIC_PASSWORD: *elastic-password
-    volumes:
-      - ./setup:/setup:ro
-      - ./kibana:/kibana:ro
     command: ["bash", "/setup/kibana-setup.sh"]
     depends_on:
       kibana: {condition: service_healthy}

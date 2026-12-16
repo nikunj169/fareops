@@ -10,3 +10,25 @@
       --disk {{ colima_disk_gb }} --vm-type vz --mount-type virtiofs
       --mount {{ data_dir }}:w
   when: colima_status.rc != 0
+
+# With the cluster and the ELK JVMs sharing the VM, the kernel's proactive memory compaction
+# (kcompactd) looped at about 40% CPU and over 50% system time, stalling the k3s API server.
+# Measured fix: no proactive compaction and no THP defrag. Re-applied on every run, because
+# the VM does not persist sysctls across restarts.
+- name: Tune VM memory compaction for JVM workloads
+  ansible.builtin.command: >-
+      colima ssh -- sudo sh -c
+      'sysctl -qw vm.compaction_proactiveness=0 && echo never > /sys/kernel/mm/transparent_hugepage/defrag'
+  changed_when: false
+
+# The VM has no swap by default. With the cluster (~2.7 GiB) and ELK (~2 GiB) in 6 GiB, the
+# kernel evicted program code and kswapd looped at ~80% CPU. A 2 GiB swap file lets idle
+# pages (Kibana/Grafana) page out instead; it does not reserve more of the Mac's RAM.
+- name: Ensure a 2 GiB swap file in the VM
+  ansible.builtin.command: >-
+      colima ssh -- sudo sh -c
+      'swapon --show=NAME --noheadings | grep -q /swapfile && exit 0;
+      [ -f /swapfile ] || { fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null; };
+      swapon /swapfile && echo enabled'
+  register: vm_swap
+  changed_when: "'enabled' in vm_swap.stdout"

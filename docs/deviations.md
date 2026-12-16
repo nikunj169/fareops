@@ -226,3 +226,46 @@ Format: date · phase · what changed · why · evidence (command output or erro
   The Jenkins job, Docker Hub push, HPA scaling and Kibana import therefore still need
   one run on a rebuilt cluster. ELK adds about 1.5–2 GiB of memory, so raise
   `colima_memory_gb` or stop replay/Grafana while ELK runs on an 8 GB Mac.
+
+## 2026-12-17 · Demo hardening · fixes found by running `make demo` on the rebuilt 8 GB Mac
+
+Each item fixes a failure observed live on 2026-12-16/17 (evidence in `docs/progress.md`,
+Session 4).
+
+1. **ELK bind mounts were empty**: `bash: /setup/es-setup.sh: No such file or
+   directory`. Colima shares only `~/fareops-data` into its VM. The Logstash pipeline
+   and the setup jobs now bake their files into small derived images
+   (`infra/elk/logstash/Dockerfile`, `infra/elk/setup/Dockerfile`), which works with
+   any Docker runtime.
+2. **`docker_compose_v2` ignored the Docker CLI context**: `failed to connect to the
+   docker API at unix:///var/run/docker.sock`. The `elk` role now passes the active
+   context's endpoint.
+3. **`host.k3d.internal` disappeared after a node restart** (Filebeat: `no such host`).
+   The `k3d_cluster` role pins it in k3s's `coredns-custom` ConfigMap at the k3d
+   network gateway, with retries while the API server starts.
+4. **VM kernel thrash.**
+   - `kcompactd` used about 40% CPU and system time was over 50%, and the k3s API timed
+     out. The `colima` role now sets `vm.compaction_proactiveness=0` and THP defrag
+     `never`.
+   - With no swap, `kswapd` looped at about 80%. The role now adds a 2 GiB swap file.
+5. **VM sizing.**
+   - 4 vCPUs saturated with ELK running, so the VM now gets 6 vCPUs (the M1 has 8).
+   - 6 GiB pushed the VM into macOS swap (13 GB of host swap in use), so memory is
+     back to the guide's 5 GiB.
+   - The fare-api HPA is capped at 4 pods (fareops-gitops `89b46d3`). Under memory
+     pressure it had scaled to 5–6, which made the pressure worse.
+6. **ELK sizing**: Elasticsearch heap 256m, Logstash 256m (128m caused `OutOfMemoryError:
+   Java heap space`), Kibana 512m (384m left it unhealthy). Each container is capped
+   at 1 CPU. The setup jobs retry until their service accepts connections (`curl`
+   exit 7 race).
+7. **ELK on demand on 8 GB.** With replay traffic, ELK plus the cluster dropped
+   fare-api to 1 of 4 Ready pods. `make demo` therefore starts ELK only with
+   `WITH_ELK=1`, and `DEMO.md` runs it after the scenarios. Filebeat backfills from its
+   registry.
+8. **`make demo` robustness.**
+   - It waits for the Flux Kustomizations to exist before waiting on them.
+   - It uses `kubectl wait --for=condition=Available` rather than `rollout status`,
+     because a slow first pull outlasted the 10-minute progress deadline.
+   - `make elk-down` no longer requires the Elasticsearch password.
+   - The replay targets find the ingress address with `scripts/ingress_url.sh`
+     (Jenkins owns `127.0.0.1:8080`).

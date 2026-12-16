@@ -1,6 +1,6 @@
 cluster_name: fareops
-colima_cpu: 4
-colima_memory_gb: 5
+colima_cpu: 6  # M1 has 8 cores; ELK + the cluster saturated 4 vCPUs
+colima_memory_gb: 5  # with 8 GB RAM, more pushes the VM into macOS swap; the in-VM swap file absorbs ELK peaks
 colima_disk_gb: 40
 home_dir: "{{ lookup('env', 'HOME') }}"
 data_dir: "{{ home_dir }}/fareops-data"
