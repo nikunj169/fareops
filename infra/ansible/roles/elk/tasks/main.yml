@@ -4,10 +4,19 @@
       fail_msg: "Add vault_elastic_password with `make vault` (or export ELASTIC_PASSWORD)."
   no_log: true
 
+# The docker modules talk to the API directly and ignore the CLI context, so pass the
+# active context's endpoint (Colima: ~/.colima/default/docker.sock).
+- name: Find the Docker endpoint of the active CLI context
+  ansible.builtin.command: docker context inspect --format '{{ "{{" }} .Endpoints.docker.Host {{ "}}" }}'
+  register: docker_endpoint
+  changed_when: false
+
 - name: Start the ELK stack (Docker Compose)
   community.docker.docker_compose_v2:
       project_src: "{{ elk_dir }}"
       state: present
+      build: always  # config is baked into the logstash and setup images
+      docker_host: "{{ docker_endpoint.stdout }}"
   environment:
       ELASTIC_PASSWORD: "{{ elastic_password }}"
   no_log: true
@@ -20,6 +29,6 @@
       force_basic_auth: true
   register: kibana_status
   until: kibana_status.status == 200 and kibana_status.json.status.overall.level == 'available'
-  retries: 40
+  retries: 90  # Kibana can need over 10 min on an 8 GB Mac
   delay: 10
   no_log: true

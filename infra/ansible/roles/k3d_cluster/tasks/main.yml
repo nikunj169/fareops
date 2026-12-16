@@ -18,3 +18,38 @@
 - name: Wait for the node to be Ready
   ansible.builtin.command: kubectl wait --for=condition=Ready nodes --all --timeout=180s
   changed_when: false
+
+# k3d writes host.k3d.internal into CoreDNS only on `k3d cluster create/start`; k3s drops it
+# again whenever it restarts. Pods (Filebeat -> Logstash) need it, so pin it in the
+# k3s-supported coredns-custom ConfigMap, pointing at the k3d network gateway (the Docker host).
+- name: Find the k3d network gateway (the Docker host as seen from the cluster)
+  ansible.builtin.command: >-
+      docker network inspect k3d-{{ cluster_name }}
+      --format '{{ "{{" }}range .IPAM.Config{{ "}}" }}{{ "{{" }}.Gateway{{ "}}" }}{{ "{{" }}end{{ "}}" }}'
+  register: k3d_gateway
+  changed_when: false
+
+- name: Pin host.k3d.internal in CoreDNS
+  ansible.builtin.shell: |
+      set -euo pipefail
+      cat <<YAML | kubectl apply -f -
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: coredns-custom
+        namespace: kube-system
+      data:
+        host-k3d-internal.server: |
+          host.k3d.internal:53 {
+              hosts {
+                  {{ k3d_gateway.stdout }} host.k3d.internal
+              }
+          }
+      YAML
+  args:
+      executable: /bin/bash
+  register: coredns_custom
+  until: coredns_custom.rc == 0  # right after a VM restart the API server can lag the node's Ready
+  retries: 12
+  delay: 10
+  changed_when: "'configured' in coredns_custom.stdout or 'created' in coredns_custom.stdout"
